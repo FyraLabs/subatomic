@@ -12,6 +12,21 @@ impl std::fmt::Debug for Mgr {
     }
 }
 
+/// The default `key_type`.
+///
+/// Note that changes to this value are not regarded as breaking.
+pub const OMAKASE_KEYTYPE: pgp::composed::KeyType = pgp::composed::KeyType::MlDsa65Ed25519;
+
+#[derive(Clone, Debug)]
+pub struct GenerateConfig {
+    pub user_id: std::string::String,
+    pub key_type: pgp::composed::KeyType = OMAKASE_KEYTYPE,
+
+    /// Force struct constructions to use the `MyStruct { fields, .. }` notation.
+    #[expect(private_interfaces)]
+    pub non_exhaustive: crate::NonExhaustive = crate::NonExhaustive,
+}
+
 impl Mgr {
     /// Create a new private key.
     ///
@@ -25,22 +40,20 @@ impl Mgr {
     /// println!("{}", mgr.to_armor());
     /// ```
     #[must_use]
-    pub fn new(userid: std::string::String) -> Self {
-        // const KEYTYPE: pgp::composed::KeyType = pgp::composed::KeyType::Rsa(4096);
-        const KEYTYPE: pgp::composed::KeyType = pgp::composed::KeyType::Ed25519;
-        // let mut signkey = pgp::composed::SubkeyParamsBuilder::default();
-        // signkey
-        //     .key_type(KEYTYPE)
-        //     .can_sign(true)
-        //     .can_encrypt(pgp::composed::EncryptionCaps::None)
-        //     .can_authenticate(false);
+    pub fn new(user_id: std::string::String) -> Self {
+        Self::generate_with(GenerateConfig { user_id, .. })
+    }
+
+    #[must_use]
+    pub fn generate_with(cfg: GenerateConfig) -> Self {
         Self {
             private: pgp::composed::SecretKeyParamsBuilder::default()
-                .key_type(KEYTYPE)
+                .version(pgp::types::KeyVersion::V6) // required by MlDsa65Ed25519
+                .key_type(cfg.key_type)
                 .can_certify(true)
                 .can_sign(true)
                 .can_encrypt(pgp::composed::EncryptionCaps::None)
-                .primary_user_id(userid)
+                .primary_user_id(cfg.user_id)
                 // .subkey(signkey.build().expect("can't build signkey"))
                 .build()
                 .expect("cannot build prikey params")
