@@ -72,7 +72,6 @@ impl Mgr {
     /// # Errors
     /// Header parsing errors and signing errors are returned.
     pub fn sign_rpm(&self, rpm: &mut rpm::PackageMetadata) -> Result<Vec<u8>, rpm::Error> {
-        // TODO: we should send the signature to the cli for gh attest.
         let signer = rpm::signature::pgp::Signer::new(self.private.primary_key.clone())?;
         let sig = signer.sign(rpm.header_bytes()?.as_slice(), rpm::Timestamp::now())?;
         rpm.signature = rpm::SignatureHeaderBuilder::from_existing(&rpm.signature)?

@@ -27,7 +27,12 @@ pub async fn jwt_auth(
         return Err((StatusCode::UNAUTHORIZED, "Invalid auth scheme".to_owned()));
     };
 
-    let decoding_key = DecodingKey::from_secret(config.jwt_secret.as_bytes());
+    let decoding_key = DecodingKey::from_secret(config.jwt_secret.as_bytes()).map_err(|e| {
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            format!("cannot obtain decoding key from secret in config: {e}"),
+        )
+    })?;
     let validation = Validation::default();
 
     jsonwebtoken::decode::<Claims>(token, &decoding_key, &validation)
