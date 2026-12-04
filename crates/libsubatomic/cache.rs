@@ -438,7 +438,11 @@ impl<H: Hierarchize + Sync> Cache<H> {
         // entries themselves so that the tracked state can be mirrored onto it.
         let kept: HashSet<LinkBuf> = data.iter().map(|d| d.location.href.clone()).collect();
         let fresh = data.clone();
-        let repomd_bytes = self.write_repomd(data).await?;
+        let (repomd, repomd_bytes) = self.write_repomd(data).await?;
+
+        let env = Arc::clone(&self.env);
+        // v2: make this async
+        self.metans.iter().try_for_each(|metan| metan.on_post_repomd(env.clone(), &repomd))?;
 
         // The new manifest is now published; everything else the tracked state referenced is
         // obsolete. The tracked state is only updated (in `cleanup_and_track`) after this point,
@@ -503,7 +507,7 @@ impl<H: Hierarchize + Sync> Cache<H> {
         Ok(())
     }
 
-    async fn write_repomd(&self, data: Vec<repomd::Data>) -> Res<Vec<u8>> {
+    async fn write_repomd(&self, data: Vec<repomd::Data>) -> Res<(repomd::repomd, Vec<u8>)> {
         let repodata_dir = self.cfg.hier.basedir().join(REPODATA_DIR);
         let link = repodata_dir.join("repomd.xml");
         let mut async_writer =
@@ -521,7 +525,7 @@ impl<H: Hierarchize + Sync> Cache<H> {
         quick_xml::se::to_utf8_io_writer(&mut buf, &repomd)?;
         async_writer.write_all(&buf).await.map_err(crate::err::Error::from)?;
         async_writer.shutdown().await?;
-        Ok(buf)
+        Ok((repomd, buf))
     }
 
     /// Read the `<data>` entries tracked for the previously successful publication.

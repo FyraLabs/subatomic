@@ -116,6 +116,9 @@ impl RepoHdl {
                 m.repo = repo_name.into();
                 Arc::new(m)
             },
+            Arc::new(TetsudouMetan {
+                url: format!("https://tetsudou.fyralabs.com/repo/{repo_name}"),
+            }),
         ];
 
         let cache = Cache::new(cfg, metans).map_err(libsubatomic::Error::from)?;

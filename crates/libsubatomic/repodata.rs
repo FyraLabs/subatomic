@@ -13,6 +13,7 @@ pub mod filelists;
 pub mod other;
 pub mod primary;
 pub mod repomd;
+pub mod tetsudou;
 
 use crate::prelude::*;
 
@@ -26,6 +27,7 @@ pub mod metan_prelude {
     pub use super::filelists::FilelistsMetan;
     pub use super::other::OtherMetan;
     pub use super::primary::PrimaryMetan;
+    pub use super::tetsudou::TetsudouMetan;
 
     /// The list of metans passed to [`crate::cache::Cache::new`].
     pub type Metans = Vec<std::sync::Arc<dyn Metan>>;
@@ -151,7 +153,7 @@ pub trait Metan: std::fmt::Debug + Send + Sync {
     /// components). The default impls all return `Some(…)`.
     fn on_ready(&self, ready: MetanReady) -> std::io::Result<Option<repomd::Data>>;
 
-    // TODO: actually invoke this hook
+    // v2: make this async
     /// Hook invoked after `repomd.xml` has been written. Useful to create output that depend on it
     /// (e.g. `tetsudou.json`).
     fn on_post_repomd(
