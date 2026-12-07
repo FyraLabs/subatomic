@@ -5,4 +5,4 @@ test
 test/
 rustc-ice-*.txt
 .idea/
-repodata/
+/repodata/
