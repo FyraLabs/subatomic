@@ -117,7 +117,7 @@ impl Hierarchize for Fedora {
     }
 
     fn locate_relative(&self, filename: &crate::Kiri) -> Option<LinkBuf> {
-        let first = filename.as_str().chars().next().expect("empty Kiri");
+        let first = filename.as_str().chars().next()?;
         Some(LinkBuf::from(format!("Packages/{first}/{}", filename.as_str())))
     }
 

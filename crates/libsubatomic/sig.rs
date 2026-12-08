@@ -44,6 +44,8 @@ impl Mgr {
         Self::generate_with(GenerateConfig { user_id, .. })
     }
 
+    /// # Panics
+    /// Panics if `cfg` can't produce valid key params or key generation fails.
     #[must_use]
     pub fn generate_with(cfg: GenerateConfig) -> Self {
         Self {
@@ -62,19 +64,34 @@ impl Mgr {
         }
     }
 
+    /// Parse an ASCII-armored secret key.
+    ///
+    /// # Errors
+    /// Returns an error if `armor` isn't a valid armored secret key.
     pub fn from_armor(armor: &str) -> pgp::errors::Result<Self> {
         let r = std::io::BufReader::new(armor.as_bytes());
         Ok(Self { private: pgp::composed::SignedSecretKey::from_armor_single(r)?.0 })
     }
 
+    /// ASCII-armor the secret key.
+    ///
+    /// # Panics
+    /// Panics if the key can't be serialized.
+    #[must_use]
     pub fn to_armor(&self) -> String {
-        self.private.to_armored_string(Default::default()).expect("cannot convert to bytes")
+        self.private
+            .to_armored_string(pgp::composed::ArmorOptions::default())
+            .expect("cannot convert to bytes")
     }
 
     pub fn public(&self) -> pgp::composed::SignedPublicKey {
         self.private.to_public_key()
     }
 
+    /// ASCII-armor the public key.
+    ///
+    /// # Errors
+    /// Returns an error if the public key can't be serialized.
     pub fn public_armor(&self) -> pgp::errors::Result<std::string::String> {
         self.public().to_armored_string(pgp::composed::ArmorOptions::default())
     }

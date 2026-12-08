@@ -22,6 +22,9 @@ pub struct Kiri(str);
 
 impl Kiri {
     /// Treat `bytes` as a valid filename and cast directly.
+    ///
+    /// # Safety
+    /// `bytes` must be valid utf-8 and a valid filename (non-empty, not `.` or `..`, no `/`).
     #[inline]
     #[must_use]
     pub const unsafe fn from_bytes_unchecked(bytes: &[u8]) -> &Self {
@@ -30,6 +33,9 @@ impl Kiri {
     }
 
     /// Treat `s` as a valid filename and cast directly.
+    ///
+    /// # Safety
+    /// `s` must be a valid filename (non-empty, not `.` or `..`, no `/`).
     #[inline]
     #[must_use]
     pub const unsafe fn from_str_unchecked(s: &str) -> &Self {
@@ -38,13 +44,20 @@ impl Kiri {
     }
 
     /// Check that the given string is a valid utf-8 filename and cast.
+    ///
+    /// # Errors
+    /// Returns [`Error::NotUtf8`] or [`Error::BadFileName`] if `bytes` isn't a valid filename.
     #[inline]
     pub fn from_bytes(bytes: &[u8]) -> Result<&Self, Error> {
         Self::from_str(core::str::from_utf8(bytes)?)
     }
 
     /// Check that the given string is a valid filename and cast.
+    ///
+    /// # Errors
+    /// Returns [`Error::BadFileName`] if `s` isn't a valid filename.
     #[inline]
+    #[expect(clippy::should_implement_trait, reason = "`FromStr` can't return a borrowed `&Self`")]
     pub fn from_str(s: &str) -> Result<&Self, Error> {
         if s == "." || s == ".." || s.contains('/') || s.is_empty() {
             return Err(Error::BadFileName);
@@ -53,6 +66,10 @@ impl Kiri {
         Ok(unsafe { Self::from_str_unchecked(s) })
     }
 
+    /// Take the last component of `l` as a filename.
+    ///
+    /// # Errors
+    /// Returns [`Error::BadFileName`] if `l` has no filename.
     #[inline]
     pub fn from_link(l: &crate::Link) -> Result<&Self, Error> {
         let bytes = l.as_path().file_name().ok_or(Error::BadFileName)?.as_bytes();
@@ -61,6 +78,10 @@ impl Kiri {
     }
 
     /// Obtain from a path.
+    ///
+    /// # Errors
+    /// Returns [`Error::BadFileName`] if `p` has no filename, or [`Error::NotUtf8`] if it isn't
+    /// valid utf-8.
     #[inline]
     pub fn new(p: &std::path::Path) -> Result<&Self, Error> {
         // bytes must be valid filename
@@ -119,8 +140,23 @@ impl PartialEq<&Kirifuda> for Kiri {
     serde::Deserialize,
     serde::Serialize,
 )]
-#[serde(transparent)]
+#[serde(try_from = "String", into = "String")]
+#[expect(clippy::unsafe_derive_deserialize, reason = "deserializing goes through `from_string`")]
 pub struct Kirifuda(String);
+
+impl From<Kirifuda> for String {
+    fn from(k: Kirifuda) -> Self {
+        k.0
+    }
+}
+
+impl TryFrom<String> for Kirifuda {
+    type Error = Error;
+
+    fn try_from(s: String) -> Result<Self, Self::Error> {
+        Self::from_string(s)
+    }
+}
 
 impl Kirifuda {
     #[inline]
@@ -129,6 +165,10 @@ impl Kirifuda {
         self.0
     }
 
+    /// Check that `s` is a valid filename and wrap it.
+    ///
+    /// # Errors
+    /// Returns [`Error::BadFileName`] if `s` isn't a valid filename.
     #[inline]
     pub fn from_string(s: String) -> Result<Self, Error> {
         if s == "." || s == ".." || s.contains('/') || s.is_empty() {
@@ -138,6 +178,10 @@ impl Kirifuda {
         Ok(unsafe { Self::from_string_unchecked(s) })
     }
 
+    /// Wrap `s` without checking it.
+    ///
+    /// # Safety
+    /// `s` must be a valid filename (non-empty, not `.` or `..`, no `/`).
     #[inline]
     #[must_use]
     pub const unsafe fn from_string_unchecked(s: String) -> Self {

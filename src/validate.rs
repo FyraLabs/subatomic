@@ -29,7 +29,7 @@ pub fn rpm_filename(name: &str) -> Result<(), ApiError> {
     if name.contains('/') || name.contains('\\') || name.contains('\0') || name.contains("..") {
         return Err(ApiError::BadRequest("filename contains illegal path".into()));
     }
-    if !name.ends_with(".rpm") {
+    if std::path::Path::new(name).extension().is_none_or(|ext| ext != "rpm") {
         return Err(ApiError::BadRequest("filename must end with .rpm".into()));
     }
     // also ensure parseable as rpm filename
@@ -68,8 +68,8 @@ mod tests {
     }
     #[test]
     fn rpm_filename_ok() {
-        assert!(rpm_filename("bash-5.2.15-1.fc39.x86_64.rpm").is_ok());
-        assert!(rpm_filename("terra-release-44-4.noarch.rpm").is_ok());
+        rpm_filename("bash-5.2.15-1.fc39.x86_64.rpm").unwrap();
+        rpm_filename("terra-release-44-4.noarch.rpm").unwrap();
     }
     #[test]
     fn rpm_filename_rejects_traversal() {

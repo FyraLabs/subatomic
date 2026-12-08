@@ -1,8 +1,6 @@
 use std::sync::LazyLock;
 
 use md5::Digest as _;
-use sha1::Digest as _;
-use sha2::Digest as _;
 
 static AGENT: LazyLock<ureq::Agent> = LazyLock::new(|| {
     ureq::config::Config::builder()
@@ -35,10 +33,10 @@ pub struct TetsudouMetan {
 
 #[async_trait::async_trait]
 impl super::Metan for TetsudouMetan {
-    fn mdtype(&self) -> &str {
+    fn mdtype(&self) -> &'static str {
         "tetsudou"
     }
-    fn filename(&self) -> &str {
+    fn filename(&self) -> &'static str {
         "tetsudou"
     }
     fn db_count(&self) -> u32 {
@@ -46,45 +44,45 @@ impl super::Metan for TetsudouMetan {
     }
     fn db_init(
         &self,
-        env: std::sync::Arc<heed::Env<heed::WithoutTls>>,
-        txn: &mut heed::RwTxn<'_>,
+        _env: std::sync::Arc<heed::Env<heed::WithoutTls>>,
+        _txn: &mut heed::RwTxn<'_>,
     ) -> heed::Result<()> {
         Ok(())
     }
     fn compute(
         &self,
-        pkg: &crate::pkg::MetanInput,
+        _pkg: &crate::pkg::MetanInput,
     ) -> Result<super::MetanComputed, super::MetanError> {
         Ok(super::MetanComputed(Box::new(())))
     }
     fn save(
         &self,
-        txn: &mut heed::RwTxn<'_>,
-        computed: &super::MetanComputed,
+        _txn: &mut heed::RwTxn<'_>,
+        _computed: &super::MetanComputed,
     ) -> Result<(), super::MetanError> {
         Ok(())
     }
-    fn del(&self, txn: &mut heed::RwTxn<'_>, path: &crate::Kiri) -> heed::Result<()> {
+    fn del(&self, _txn: &mut heed::RwTxn<'_>, _path: &crate::Kiri) -> heed::Result<()> {
         Ok(())
     }
     async fn on_generate<'t, 'db>(
         &self,
-        env: std::sync::Arc<heed::Env<heed::WithoutTls>>,
-        w: std::pin::Pin<Box<dyn tokio::io::AsyncWrite + Send + 't>>,
+        _env: std::sync::Arc<heed::Env<heed::WithoutTls>>,
+        _w: std::pin::Pin<Box<dyn tokio::io::AsyncWrite + Send + 't>>,
     ) -> Result<(), super::MetanError> {
         Ok(())
     }
-    fn on_ready(&self, ready: super::MetanReady) -> std::io::Result<Option<super::repomd::Data>> {
+    fn on_ready(&self, _ready: super::MetanReady) -> std::io::Result<Option<super::repomd::Data>> {
         Ok(None)
     }
     fn on_post_repomd(
         &self,
-        env: std::sync::Arc<heed::Env<heed::WithoutTls>>,
+        _env: std::sync::Arc<heed::Env<heed::WithoutTls>>,
         repomd: &super::repomd::repomd,
     ) -> std::io::Result<()> {
         // HACK: assume repomd is serialized as-is
         let mut buf = Vec::new();
-        quick_xml::se::to_utf8_io_writer(&mut buf, &repomd).expect("repomd is serializable");
+        quick_xml::se::to_utf8_io_writer(&mut buf, &repomd).map_err(std::io::Error::other)?;
         let mut md5 = md5::Md5::new();
         let mut sha1 = sha1::Sha1::new();
         let mut sha256 = sha2::Sha256::new();
@@ -101,8 +99,7 @@ impl super::Metan for TetsudouMetan {
         };
         let repodata =
             TetsudouRepodata { timestamp: repomd.revision, size: buf.len() as u64, hashes };
-        let repodata =
-            serde_json::to_string(&repodata).expect("cannot serialize tetsudou repodata");
+        let repodata = serde_json::to_string(&repodata)?;
         let Ok(resp) = (AGENT.post(&self.url).send(&repodata))
             .inspect_err(|err| tracing::error!(?err, url = self.url, "cannot post tetsudou"))
         else {

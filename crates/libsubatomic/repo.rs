@@ -11,6 +11,7 @@ use kuchiyose::link::LinkBuf;
 use tokio::io::{AsyncRead, AsyncWriteExt};
 
 #[derive(Debug)]
+#[expect(unevaluated_default_field_value)]
 pub struct Repo<H: Hierarchize> {
     /// Temporary directory used when the store is remote.
     ///
@@ -201,6 +202,9 @@ impl<H: Hierarchize> Repo<H> {
     ///
     /// # Errors
     /// Propagates store, cache, and compression errors.
+    ///
+    /// # Panics
+    /// Panics if [`std::time::SystemTime::now`] is before the unix epoch.
     pub async fn write_custom<R>(
         &self,
         dt: &str,
