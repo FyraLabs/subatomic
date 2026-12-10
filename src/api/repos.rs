@@ -1,4 +1,3 @@
-#![allow(clippy::missing_errors_doc)]
 use crate::db::{Key, Repo as DbRepo};
 use crate::error::{ApiError, Result};
 use crate::validate::{md_filename, repo_name, rpm_filename};
@@ -7,14 +6,12 @@ use axum::Json;
 use axum::extract::{Multipart, Path, State};
 use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use futures_util::{StreamExt, TryStreamExt};
+use futures_util::TryStreamExt;
 use libsubatomic::prelude::Itertools;
 use libsubatomic::repo::hierarchy::Hierarchize;
 use rayon::prelude::*;
 use std::path::PathBuf;
 use std::sync::Arc;
-use tokio::io::AsyncWriteExt;
-use tokio_util::compat::{TokioAsyncReadCompatExt, TokioAsyncWriteCompatExt};
 use tokio_util::io::StreamReader;
 
 pub async fn list_repos(State(pool): DbState) -> Result<Json<Vec<DbRepo>>> {
@@ -133,6 +130,7 @@ pub async fn upload_pkgs(
             .collect_vec(),
     })))
 }
+#[expect(unevaluated_default_field_value)]
 struct UploadProcessor<'k, H: Hierarchize> {
     dir: PathBuf,
     hier: H,
@@ -193,7 +191,7 @@ impl<H: Hierarchize> UploadProcessor<'_, H> {
             || name.contains('/')
             || name.contains('\\')
             || name.contains("..")
-            || !name.ends_with(".rpm")
+            || std::path::Path::new(&name).extension().is_none_or(|ext| ext != "rpm")
         {
             return Err(ApiError::BadRequest("invalid rpm filename".to_owned()));
         }
@@ -538,7 +536,7 @@ qg38sG21+aKNUiFFHynSF64O
                         ..
                     },
                 ),
-                compression: Default::default(),
+                compression: kuchiyose::comp::CompConfig::default(),
                 cache_dir: cache_dir.path().to_owned(),
                 body_limit: 10_485_760,
                 sentry_dsn: None,
@@ -563,8 +561,8 @@ qg38sG21+aKNUiFFHynSF64O
     fn app(pool: Pool) -> States<impl std::any::Any> {
         let (cfg, dirobjs) = cfg();
         let pool = db(pool);
-        let locker = locker(pool.0.clone(), cfg.clone());
-        let app = crate::app(&cfg, pool.0.clone(), locker.0.clone());
+        let locker = locker(Arc::clone(&pool.0), Arc::clone(&cfg));
+        let app = crate::app(&cfg, Arc::clone(&pool.0), Arc::clone(&locker.0));
         States { app, cfg, pool, locker, dirobjs }
     }
 
@@ -610,7 +608,7 @@ qg38sG21+aKNUiFFHynSF64O
         let body = resp.into_body().collect().await.unwrap().to_bytes();
         let body: serde_json::Value = serde_json::from_slice(&body).unwrap();
         println!("{body}");
-        assert!(body.get("removed").unwrap().as_array().unwrap().is_empty());
+        assert_eq!(body.get("removed").unwrap(), &serde_json::json!([]));
         let old = cfg.hierarchy.basedir().join("rpmfission/terra-release-44-4.noarch.rpm");
         assert!(std::fs::exists(&old).unwrap());
 
@@ -658,7 +656,7 @@ qg38sG21+aKNUiFFHynSF64O
         let ret = ret.await.unwrap().0;
         println!("{ret:?}");
         assert!(!new.as_path().exists());
-        assert!(ret.get("not_found").unwrap().as_array().unwrap().is_empty());
+        assert_eq!(ret.get("not_found").unwrap(), &serde_json::json!([]));
     }
     #[sqlx::test(fixtures("keys", "repos"))]
     async fn upload_pkgs_rejects_path_traversal(pool: Pool) {
@@ -718,7 +716,7 @@ qg38sG21+aKNUiFFHynSF64O
         std::fs::write(&outside, b"must not be deleted").unwrap();
 
         for rpm in ["../escape.rpm", "../../escape.rpm", "/tmp/pwn.rpm", "a/../escape.rpm"] {
-            let rpms = vec![rpm.to_string()];
+            let rpms = vec![rpm.to_owned()];
 
             let result = super::del_rpms(
                 locker.clone(),

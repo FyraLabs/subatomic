@@ -60,8 +60,8 @@ impl Config {
     /// Populate a new [`Config`] from environment variables.
     ///
     /// # Errors
-    /// Missing environment variables cause an error.
-    pub fn new() -> figment::Result<Self> {
+    /// Missing environment variables or a misconfigured store cause an error.
+    pub fn new() -> Result<Self, Box<figment::Error>> {
         if let Err(err) = dotenvy::dotenv() {
             tracing::warn!(?err, "could not load `.env`");
         }
@@ -69,7 +69,10 @@ impl Config {
             .merge(figment::providers::Toml::file("subatomic.toml"))
             .merge(figment::providers::Env::raw())
             .extract()?;
-        cfg.store = cfg.storage.to_store_backend().expect("cannot obtain store");
+        cfg.store = cfg
+            .storage
+            .to_store_backend()
+            .map_err(|err| figment::Error::from(format!("cannot obtain store: {err}")))?;
         cfg.check();
         Ok(cfg)
     }

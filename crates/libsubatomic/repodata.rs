@@ -115,6 +115,9 @@ pub trait Metan: std::fmt::Debug + Send + Sync {
     fn db_count(&self) -> u32;
 
     /// Open (or create) this metan's LMDB database(s) inside `txn`.
+    ///
+    /// # Errors
+    /// Propagates LMDB errors.
     fn db_init(
         &self,
         env: std::sync::Arc<heed::Env<heed::WithoutTls>>,
@@ -122,18 +125,27 @@ pub trait Metan: std::fmt::Debug + Send + Sync {
     ) -> heed::Result<()>;
 
     /// Compute the fragment. The output will be sent to [`Self::save()`].
+    ///
+    /// # Errors
+    /// Returns a [`MetanError`] if the package can't be turned into a fragment.
     fn compute(&self, pkg: &crate::pkg::MetanInput) -> Result<MetanComputed, MetanError>;
 
     /// Save the computed input to database.
     ///
     /// Implementations must be _idempotent_: calling it once is no different from calling it
     /// several times successively (there are no side effects).
+    ///
+    /// # Errors
+    /// Propagates LMDB and serialization errors.
     fn save(&self, txn: &mut heed::RwTxn<'_>, computed: &MetanComputed) -> Result<(), MetanError>;
 
     /// Remove the fragment keyed by `path`.
     ///
     /// Implementations must be _idempotent_: calling it once is no different from calling it
     /// several times successively (there are no side effects).
+    ///
+    /// # Errors
+    /// Propagates LMDB errors.
     fn del(&self, txn: &mut heed::RwTxn<'_>, path: &crate::Kiri) -> heed::Result<()>;
 
     // v2: remove useless lifetimes
@@ -141,6 +153,9 @@ pub trait Metan: std::fmt::Debug + Send + Sync {
     ///
     /// The writer is the head of a compression + hashing pipeline, so implementors should
     /// simply `write_all` their envelope and each cached fragment in order.
+    ///
+    /// # Errors
+    /// Propagates LMDB and IO errors from writing the document.
     async fn on_generate<'t, 'db>(
         &self,
         env: std::sync::Arc<heed::Env<heed::WithoutTls>>,
@@ -151,11 +166,17 @@ pub trait Metan: std::fmt::Debug + Send + Sync {
     ///
     /// Returns `Ok(None)` if the metan produced no output (e.g. an appstream file with zero
     /// components). The default impls all return `Some(…)`.
+    ///
+    /// # Errors
+    /// Propagates IO errors.
     fn on_ready(&self, ready: MetanReady) -> std::io::Result<Option<repomd::Data>>;
 
     // v2: make this async
     /// Hook invoked after `repomd.xml` has been written. Useful to create output that depend on it
     /// (e.g. `tetsudou.json`).
+    ///
+    /// # Errors
+    /// Propagates IO and serialization errors.
     fn on_post_repomd(
         &self,
         env: std::sync::Arc<heed::Env<heed::WithoutTls>>,
@@ -207,6 +228,7 @@ impl<K: 'static, V: 'static> MetanDb<heed::Database<K, V>> {
     const fn new(id: &'static str) -> Self {
         Self { id: std::borrow::Cow::Borrowed(id), db: std::sync::OnceLock::new() }
     }
+    #[allow(clippy::unwrap_in_result)]
     fn init(
         &self,
         env: impl AsRef<heed::Env<heed::WithoutTls>>,

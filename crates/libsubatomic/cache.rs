@@ -38,6 +38,7 @@ pub(crate) type TrackedDb =
 pub const DEFAULT_MAP_SIZE: usize = 10 * 1024 * 1024 * 1024;
 
 #[derive(Clone, Debug)]
+#[expect(unevaluated_default_field_value)]
 pub struct CacheConfig<H: Hierarchize> {
     /// Identifier for the repository.
     pub repo: String,
@@ -178,6 +179,11 @@ impl<H: Hierarchize + Sync> Cache<H> {
         Ok(out)
     }
 
+    /// Parse the rpm at `path` and run it through every registered [`Metan::compute`].
+    ///
+    /// # Errors
+    /// Propagates IO, rpm parsing, and [`Metan::compute`] errors, or [`Error::HierRejectPath`] if
+    /// the hierarchy can't place the package.
     pub fn compute(&self, path: &Path, input: ComputeInput) -> Res<Vec<MetanComputed>> {
         let ComputeInput { csum, link, .. } = input;
         let filename = crate::Kiri::new(path)?;
@@ -212,6 +218,7 @@ impl<H: Hierarchize + Sync> Cache<H> {
     ///
     /// # Panics
     /// Panics on the (essentially impossible) system-time underflow.
+    #[allow(clippy::unwrap_in_result)]
     pub fn add_frags(
         &self,
         recv: &crossbeam_channel::Receiver<(PathBuf, Vec<MetanComputed>)>,
@@ -247,6 +254,7 @@ impl<H: Hierarchize + Sync> Cache<H> {
     ///
     /// # Panics
     /// Panics on the (essentially impossible) system-time underflow.
+    #[allow(clippy::unwrap_in_result)]
     pub fn update_frags(
         &self,
         recv: &crossbeam_channel::Receiver<(PathBuf, FragRequest)>,
@@ -425,8 +433,11 @@ impl<H: Hierarchize + Sync> Cache<H> {
             tokio::fs::create_dir_all(&repodata_dir).await?;
         }
 
-        let timestamp =
-            SystemTime::now().duration_since(UNIX_EPOCH).expect("time underflow").as_secs() as i64;
+        let timestamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("time underflow")
+            .as_secs()
+            .cast_signed();
 
         let futs = self.metans.iter().map(|metan| self.write_one(metan, comp_cfg, timestamp));
         let data = futures::future::try_join_all(futs).await?;
@@ -442,7 +453,7 @@ impl<H: Hierarchize + Sync> Cache<H> {
 
         let env = Arc::clone(&self.env);
         // v2: make this async
-        self.metans.iter().try_for_each(|metan| metan.on_post_repomd(env.clone(), &repomd))?;
+        self.metans.iter().try_for_each(|metan| metan.on_post_repomd(Arc::clone(&env), &repomd))?;
 
         // The new manifest is now published; everything else the tracked state referenced is
         // obsolete. The tracked state is only updated (in `cleanup_and_track`) after this point,

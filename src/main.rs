@@ -1,6 +1,7 @@
 #![warn(rust_2018_idioms)]
 #![feature(try_blocks)]
 #![feature(default_field_values)]
+#![allow(clippy::missing_errors_doc, clippy::missing_panics_doc)]
 
 pub mod api;
 pub mod auth;
@@ -20,6 +21,8 @@ use axum::extract::Request;
 use axum::extract::{DefaultBodyLimit, FromRef, State};
 use axum::routing::{delete, get, post, put};
 use sentry::integrations::tower::{NewSentryLayer, SentryHttpLayer};
+use sentry::integrations::tracing::{BreadcrumbLayer, ErrorLayer, SpanLayer};
+use tracing_subscriber::filter::{LevelFilter, filter_fn};
 use tracing_subscriber::prelude::*;
 use tracing_subscriber::{EnvFilter, Registry};
 #[derive(Clone)]
@@ -51,7 +54,11 @@ pub type LockerState = State<Arc<repohdl::Locker>>;
 fn main() {
     Registry::default()
         .with(EnvFilter::from_default_env())
-        .with(sentry::integrations::tracing::layer())
+        .with(SpanLayer::new().with_filter(LevelFilter::INFO))
+        .with(BreadcrumbLayer::new().with_filter(filter_fn(|metadata| {
+            matches!(*metadata.level(), tracing::Level::WARN | tracing::Level::INFO)
+        })))
+        .with(ErrorLayer::new().with_filter(LevelFilter::ERROR))
         .with(tracing_logfmt::layer())
         .init();
     tracing::info!("starting subatomic");

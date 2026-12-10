@@ -20,7 +20,7 @@ use std::path::{Path, PathBuf};
 /// [`crate::store::StoreBackend`]:
 /// - [`crate::store::StoreBackend::Local`]: MUST be a valid path supported by the local filesystem
 /// - [`crate::store::StoreBackend::Remote`]: MUST be a valid path supported by the underlying
-/// remote storage.
+///   remote storage.
 #[repr(transparent)]
 #[derive(Debug, Hash, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Link(str);
