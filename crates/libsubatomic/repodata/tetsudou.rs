@@ -30,7 +30,8 @@ struct Hashes {
 
 #[derive(Debug)]
 pub struct TetsudouMetan {
-    pub url: std::string::String,
+    pub url: String,
+    pub api_key: String,
 }
 
 #[async_trait::async_trait]
@@ -103,8 +104,11 @@ impl super::Metan for TetsudouMetan {
             TetsudouRepodata { timestamp: repomd.revision, size: buf.len() as u64, hashes };
         let repodata =
             serde_json::to_string(&repodata).expect("cannot serialize tetsudou repodata");
-        let Ok(resp) = (AGENT.post(&self.url).send(&repodata))
-            .inspect_err(|err| tracing::error!(?err, url = self.url, "cannot post tetsudou"))
+        let Ok(resp) = AGENT
+            .post(&self.url)
+            .header("Authorization", format!("Bearer {}", self.api_key))
+            .header("Content-Type", "application/json")
+            .send(&repodata)
         else {
             return Ok(());
         };

@@ -54,6 +54,10 @@ pub struct Config {
     pub hierarchy: libsubatomic::repo::hierarchy::Hierarchy,
     #[serde(default)]
     pub compression: kuchiyose::comp::CompConfig,
+    #[serde(default = "defaults::tetsudou_url")]
+    pub tetsudou_url: String,
+    #[serde(default)]
+    pub tetsudou_api_key: Option<String>,
 }
 
 impl Config {
@@ -85,6 +89,9 @@ impl Config {
         }
         assert!(!self.jwt_secret.is_empty(), "$JWT_SECRET is empty");
         assert!(!self.database_url.is_empty(), "$DATABASE_URL is empty");
+        if self.tetsudou_api_key.is_none() {
+            tracing::warn!("$TETSUDOU_API_KEY is unset, metalinks won't be updated");
+        }
     }
 }
 
@@ -124,6 +131,9 @@ mod defaults {
     }
     pub const fn _32() -> u32 {
         32
+    }
+    pub fn tetsudou_url() -> String {
+        String::from("https://tetsudou.fyralabs.com")
     }
     pub fn subatomic_repos() -> std::path::PathBuf {
         std::path::PathBuf::from("./subatomic-repos/")
