@@ -106,7 +106,7 @@ impl RepoHdl {
             ..
         };
 
-        let metans: Metans = vec![
+        let mut metans: Metans = vec![
             Arc::new(PrimaryMetan::default()) as Arc<dyn Metan>,
             Arc::new(FilelistsMetan::default()),
             Arc::new(OtherMetan::default()),
@@ -116,10 +116,14 @@ impl RepoHdl {
                 m.repo = repo_name.into();
                 Arc::new(m)
             },
-            Arc::new(TetsudouMetan {
-                url: format!("https://tetsudou.fyralabs.com/repo/{repo_name}"),
-            }),
         ];
+
+        if let Some(api_key) = &config.tetsudou_api_key {
+            metans.push(Arc::new(TetsudouMetan {
+                url: format!("{}/api/repos/{repo_name}", config.tetsudou_url.trim_end_matches('/')),
+                api_key: api_key.clone(),
+            }));
+        }
 
         let cache = Cache::new(cfg, metans).map_err(libsubatomic::Error::from)?;
 

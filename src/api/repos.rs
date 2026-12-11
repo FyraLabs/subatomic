@@ -542,6 +542,8 @@ qg38sG21+aKNUiFFHynSF64O
                 cache_dir: cache_dir.path().to_owned(),
                 body_limit: 10_485_760,
                 sentry_dsn: None,
+                tetsudou_url: String::new(),
+                tetsudou_api_key: None,
             }),
             (storage_dir, cache_dir),
         )
