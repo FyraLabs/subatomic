@@ -62,6 +62,8 @@ func rpmPackagePaths(repoPath string, pkg ent.RpmPackage) []string {
 	return []string{canonicalPath, storedPath}
 }
 
+var errRpmPackageFileMissing = errors.New("failed to find RPM package file")
+
 func resolveRpmPackagePath(repoPath string, pkg ent.RpmPackage) (string, error) {
 	paths := rpmPackagePaths(repoPath, pkg)
 	missingPaths := make([]string, 0, len(paths))
@@ -79,11 +81,15 @@ func resolveRpmPackagePath(repoPath string, pkg ent.RpmPackage) (string, error) 
 		return rpmPath, nil
 	}
 
-	return "", fmt.Errorf("failed to find RPM package file: none of the expected paths exist: %v", missingPaths)
+	return "", fmt.Errorf("%w: none of the expected paths exist: %v", errRpmPackageFileMissing, missingPaths)
 }
 
 func removeRpmPackageFile(repoPath string, pkg ent.RpmPackage) (string, error) {
 	rpmPath, err := resolveRpmPackagePath(repoPath, pkg)
+	if errors.Is(err, errRpmPackageFileMissing) {
+		level.Warn(logger).Log("msg", "RPM package file already missing", "rpm_id", pkg.ID, "error", err)
+		return "", nil
+	}
 	if err != nil {
 		return "", err
 	}
@@ -412,22 +418,18 @@ func (router *reposRouter) uploadToRepo(w http.ResponseWriter, r *http.Request) 
 			}
 		}
 
-		if len(toPrune) > 0 {
-			for _, p := range toPrune {
-				deletedPath, err := removeRpmPackageFile(targetDirectory, *p)
-				if err != nil {
-					panic(err)
-				}
-				level.Info(logger).Log("msg", "pruning outdated file", "path", deletedPath)
-			}
-
-			ids := lo.Map(toPrune, func(pkg *ent.RpmPackage, index int) int {
-				return pkg.ID
-			})
-
-			if _, err := router.database.RpmPackage.Delete().Where(rpmpackage.IDIn(ids...)).Exec(r.Context()); err != nil {
+		toPrune = lo.UniqBy(toPrune, func(pkg *ent.RpmPackage) int {
+			return pkg.ID
+		})
+		for _, p := range toPrune {
+			deletedPath, err := removeRpmPackageFile(targetDirectory, *p)
+			if err != nil {
 				panic(err)
 			}
+			if _, err := router.database.RpmPackage.Delete().Where(rpmpackage.IDEQ(p.ID)).Exec(r.Context()); err != nil {
+				panic(err)
+			}
+			level.Info(logger).Log("msg", "pruned outdated package", "rpm_id", p.ID, "path", deletedPath)
 		}
 
 		if err := rpm.UpdateRepo(targetDirectory, ring, id, tetsudouConfig(re)); err != nil {
@@ -615,6 +617,10 @@ func (router *reposRouter) bulkDeleteRPMs(w http.ResponseWriter, r *http.Request
 	rpmPaths := make([]string, 0, len(rpmPackages))
 	for _, rpmPackage := range rpmPackages {
 		rpmPath, err := resolveRpmPackagePath(targetDirectory, *rpmPackage)
+		if errors.Is(err, errRpmPackageFileMissing) {
+			level.Info(repoLogger(id)).Log("msg", "RPM package file already missing", "rpm_id", rpmPackage.ID, "error", err)
+			continue
+		}
 		if err != nil {
 			level.Error(repoLogger(id)).Log("msg", "failed to resolve RPM package file for deletion", "rpm_id", rpmPackage.ID, "error", err)
 			render.Render(w, r, types.ErrInternalServerError(err))
@@ -624,7 +630,7 @@ func (router *reposRouter) bulkDeleteRPMs(w http.ResponseWriter, r *http.Request
 	}
 
 	for _, rpmPath := range rpmPaths {
-		if err := os.Remove(rpmPath); err != nil {
+		if err := os.Remove(rpmPath); err != nil && !os.IsNotExist(err) {
 			err := fmt.Errorf("failed to delete RPM package file %q: %w", rpmPath, err)
 			level.Error(repoLogger(id)).Log("msg", "failed to delete RPM package file", "path", rpmPath, "error", err)
 			render.Render(w, r, types.ErrInternalServerError(err))
